@@ -1,0 +1,52 @@
+name: build-and-test
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  macos:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build universal engine (Apple Silicon + Intel)
+        run: |
+          clang -O3 -std=c11 -fwrapv -ffp-contract=off -Wall -Wno-unused-function -arch arm64 -arch x86_64 \
+            -o mairaw src/mairaw.c src/arw.c src/coeur.c src/lj4.c src/lj92.c src/jpg.c src/cm.c src/sha256.c src/gpu.c -lm
+          lipo -info mairaw
+      - name: Download CC0 test photos
+        run: sh tests/get_samples.sh
+      - name: Round trip on Apple Silicon
+        run: sh tests/roundtrip.sh ./mairaw
+      - name: Round trip on Intel (Rosetta)
+        run: |
+          softwareupdate --install-rosetta --agree-to-license || true
+          sh tests/roundtrip.sh "arch -x86_64 ./mairaw"
+      - name: Build MaiRaw.app
+        run: |
+          osacompile -o MaiRaw.app mac/MaiRaw.applescript
+          cp mairaw MaiRaw.app/Contents/Resources/mairaw
+          P=MaiRaw.app/Contents/Info.plist
+          /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier io.github.link13k.mairaw" $P || /usr/libexec/PlistBuddy -c "Add :CFBundleIdentifier string io.github.link13k.mairaw" $P
+          /usr/libexec/PlistBuddy -c "Set :CFBundleName MaiRaw" $P || true
+          codesign --force --deep -s - MaiRaw.app
+          codesign --verify --deep --verbose MaiRaw.app
+          MaiRaw.app/Contents/Resources/mairaw plan samples
+          ditto -c -k --keepParent MaiRaw.app MaiRaw-macOS.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MaiRaw-macOS
+          path: MaiRaw-macOS.zip
+
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          cc -O3 -std=c11 -fwrapv -ffp-contract=off -Wall -Wno-unused-function -march=x86-64 \
+            -o mairaw src/mairaw.c src/arw.c src/coeur.c src/lj4.c src/lj92.c src/jpg.c src/cm.c src/sha256.c src/gpu.c -lpthread -ldl -lm
+      - name: Download CC0 test photos
+        run: sh tests/get_samples.sh
+      - name: Round trip
+        run: sh tests/roundtrip.sh ./mairaw
