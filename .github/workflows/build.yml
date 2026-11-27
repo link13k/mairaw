@@ -6,9 +6,9 @@ on:
 
 jobs:
   macos:
-    runs-on: macos-14
+    runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Build universal engine (Apple Silicon + Intel)
         run: |
           clang -O3 -std=c11 -fwrapv -ffp-contract=off -Wall -Wno-unused-function -arch arm64 -arch x86_64 \
@@ -41,7 +41,7 @@ jobs:
   linux:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Build
         run: |
           cc -O3 -std=c11 -fwrapv -ffp-contract=off -Wall -Wno-unused-function -march=x86-64 \
