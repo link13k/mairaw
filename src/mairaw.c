@@ -776,7 +776,7 @@ static int cmd_pack(const char *in, const char *outp) {
     g_t0 = t0;
     { extern int v4_gpu; if (v4_gpu) gpu_start(); }
     if (g_faute == 3 && strstr(in, "plante")) abort();     /* essai : plantage simule (lot pack-dir) */
-    if (lire(in, &d, &n)) { fprintf(stderr, "mairaw: lecture impossible : %s\n", in); return 1; }
+    if (lire(in, &d, &n)) { fprintf(stderr, "mairaw: cannot read: %s\n", in); return 1; }
     TRACE("lecture %.3f\n", a2_now() - t0);
     vbuf o = {0};
     int r = pack_bytes(d, n, &o);
@@ -785,21 +785,21 @@ static int cmd_pack(const char *in, const char *outp) {
     TRACE("ecriture finie %.3f\n", a2_now() - t0);
     TRACE("pack %s : %zu -> %zu (%.4f) mode %d en %.3fs\n", in, n, o.n, n ? (double)o.n / n : 0.0, o.n > 5 ? o.p[5] : -1, a2_now() - t0);
     free(o.p); free(d);
-    if (r) { fprintf(stderr, "mairaw: ecriture impossible : %s\n", outp); return 1; }
+    if (r) { fprintf(stderr, "mairaw: cannot write: %s\n", outp); return 1; }
     return 0;
 }
 static int cmd_unpack(const char *in, const char *outp) {
     double t0 = a2_now();
     uint8_t *a, *x = NULL;
     size_t an, xn = 0;
-    if (lire(in, &a, &an)) { fprintf(stderr, "mairaw: lecture impossible : %s\n", in); return 1; }
+    if (lire(in, &a, &an)) { fprintf(stderr, "mairaw: cannot read: %s\n", in); return 1; }
     int r = unpack_bytes(a, an, &x, &xn);
     free(a);
-    if (r) { fprintf(stderr, "mairaw: archive invalide ou corrompue (%d) : %s\n", r, in); return 1; }
+    if (r) { fprintf(stderr, "mairaw: invalid or corrupt archive (%d): %s\n", r, in); return 1; }
     r = ecrire(outp, x, xn);
     free(x);
     TRACE("unpack %s en %.3fs\n", in, a2_now() - t0);
-    if (r) { fprintf(stderr, "mairaw: ecriture impossible : %s\n", outp); return 1; }
+    if (r) { fprintf(stderr, "mairaw: cannot write: %s\n", outp); return 1; }
     return 0;
 }
 
@@ -889,7 +889,7 @@ static int run_child(int pack, const char *src, const char *dst) {
 }
 static int cmd_dir(const char *in, const char *outd, int pack) {
     slist s = {0};
-    if (lister(in, &s)) { fprintf(stderr, "mairaw: dossier illisible : %s\n", in); return 1; }
+    if (lister(in, &s)) { fprintf(stderr, "mairaw: cannot read folder: %s\n", in); return 1; }
     creer_dossier(outd);
     int bad = 0, nb = 0;
     char **echecs = NULL;
@@ -897,30 +897,79 @@ static int cmd_dir(const char *in, const char *outd, int pack) {
     for (int i = 0; i < s.n; i++) {
         const char *nm = s.v[i];
         size_t l = strlen(nm);
-        int isa = l > 4 && !strcmp(nm + l - 4, ".a2c");
+        int isa = l > 5 && !strcmp(nm + l - 5, ".mair");
         if (!pack && !isa) continue;
         char src[8400], dst[8400];
         snprintf(src, sizeof src, "%s/%s", in, nm);
-        if (pack) snprintf(dst, sizeof dst, "%s/%s.a2c", outd, nm);
-        else snprintf(dst, sizeof dst, "%s/%.*s", outd, (int)(l - 4), nm);
+        if (pack) snprintf(dst, sizeof dst, "%s/%s.mair", outd, nm);
+        else snprintf(dst, sizeof dst, "%s/%.*s", outd, (int)(l - 5), nm);
         int r = g_isole ? run_child(pack, src, dst) : -1000;
         if (r == -1000) r = pack ? cmd_pack(src, dst) : cmd_unpack(src, dst);
         if (r) { if (!echecs) echecs = calloc((size_t)s.n + 1, sizeof(char *)); if (echecs) echecs[bad] = s.v[i]; else free(s.v[i]); }
         bad += r != 0;
         nb++;
-        fprintf(stderr, "%s %s\n", r ? "ECHEC" : "ok   ", nm);
+        fprintf(stderr, "%s %s\n", r ? "FAILED" : "ok    ", nm);
         if (!r) free(s.v[i]);
     }
     free(s.v);
-    fprintf(stderr, "%d fichier(s), %d echec(s), %.2f s\n", nb, bad, a2_now() - t0);
-    for (int i = 0; echecs && i < bad; i++) { if (echecs[i]) { fprintf(stderr, "  echec : %s\n", echecs[i]); free(echecs[i]); } }
+    fprintf(stderr, "%d file(s), %d error(s), %.2f s\n", nb, bad, a2_now() - t0);
+    for (int i = 0; echecs && i < bad; i++) { if (echecs[i]) { fprintf(stderr, "  failed: %s\n", echecs[i]); free(echecs[i]); } }
     free(echecs);
     return bad ? 1 : 0;
 }
 
 static void usage(void) {
-    fprintf(stderr, "mairaw 0.1: lossless archiver for camera RAW files (Sony ARW); any other file is accepted (generic mode)\n"
-                    "  mairaw pack IN OUT | unpack IN OUT | pack-dir DIR OUT | unpack-dir DIR OUT\n");
+    fprintf(stderr, "mairaw 0.2: lossless archiver for camera RAW files (Sony ARW); any other file is accepted (generic mode)\n"
+                    "  mairaw pack IN OUT | unpack IN OUT | pack-dir DIR OUT | unpack-dir DIR OUT\n"
+                    "  mairaw PATH...   (or drag and drop files or folders onto the program):\n"
+                    "    photo.ARW -> photo.ARW.mair      photo.ARW.mair -> photo.ARW\n"
+                    "    folder    -> folder_mair         folder_mair    -> folder_restored\n");
+}
+
+/* Type d'un chemin : 0 absent, 1 fichier, 2 dossier. */
+static int path_kind(const char *p) {
+#ifdef _WIN32
+    wchar_t w[4096];
+    if (!MultiByteToWideChar(CP_UTF8, 0, p, -1, w, 4096)) return 0;
+    DWORD a = GetFileAttributesW(w);
+    if (a == INVALID_FILE_ATTRIBUTES) return 0;
+    return (a & FILE_ATTRIBUTE_DIRECTORY) ? 2 : 1;
+#else
+    struct stat st;
+    if (stat(p, &st)) return 0;
+    return S_ISDIR(st.st_mode) ? 2 : 1;
+#endif
+}
+static int ends_with(const char *s, const char *suf) {
+    size_t a = strlen(s), b = strlen(suf);
+    return a > b && !strcmp(s + a - b, suf);
+}
+/* Mode glisser-deposer : chaque chemin est compresse ou restaure selon son nom ; rien n'est jamais ecrase. */
+static int cmd_auto(const char *p) {
+    char q[8400];
+    size_t l = strlen(p);
+    while (l > 1 && (p[l - 1] == '/' || p[l - 1] == '\\')) l--;
+    int k = path_kind(p), pack;
+    if (k == 0) { fprintf(stderr, "mairaw: not found: %s\n", p); return 1; }
+    if (k == 2) {
+        pack = !(l > 5 && !strncmp(p + l - 5, "_mair", 5));
+        if (pack) snprintf(q, sizeof q, "%.*s_mair", (int)l, p);
+        else snprintf(q, sizeof q, "%.*s_restored", (int)(l - 5), p);
+    } else {
+        pack = !ends_with(p, ".mair");
+        if (pack) snprintf(q, sizeof q, "%s.mair", p);
+        else snprintf(q, sizeof q, "%.*s", (int)(l - 5), p);
+    }
+    if (path_kind(q)) { fprintf(stderr, "mairaw: already exists, skipped: %s\n", q); return 1; }
+    fprintf(stderr, "%s %s -> %s\n", pack ? "pack  " : "unpack", p, q);
+    return k == 2 ? cmd_dir(p, q, pack) : (pack ? cmd_pack(p, q) : cmd_unpack(p, q));
+}
+/* Lance par double-clic ou glisser-deposer (console creee pour nous seuls) : attendre avant de fermer la fenetre. */
+static void pause_if_own_console(void) {
+#ifdef _WIN32
+    DWORD ids[4];
+    if (GetConsoleProcessList(ids, 4) <= 1) { fprintf(stderr, "\nPress Enter to close..."); getchar(); }
+#endif
 }
 
 static int run(int argc, char **argv) {
@@ -942,6 +991,14 @@ static int run(int argc, char **argv) {
         gpu_trace = g_trace;
     }
     if (argc > 0 && argv[0] && strlen(argv[0]) < sizeof g_self) strcpy(g_self, argv[0]);
+    if (argc < 2) { usage(); pause_if_own_console(); return 2; }
+    if (strcmp(argv[1], "pack") && strcmp(argv[1], "unpack") && strcmp(argv[1], "pack-dir") && strcmp(argv[1], "unpack-dir")) {
+        int bad = 0;
+        for (int i = 1; i < argc; i++) bad += cmd_auto(argv[i]) != 0;
+        fprintf(stderr, bad ? "\n%d error(s)\n" : "\nDone.\n", bad);
+        pause_if_own_console();
+        return bad ? 1 : 0;
+    }
     if (argc != 4) { usage(); return 2; }
     if (!strcmp(argv[1], "pack")) return cmd_pack(argv[2], argv[3]);
     if (!strcmp(argv[1], "unpack")) return cmd_unpack(argv[2], argv[3]);
