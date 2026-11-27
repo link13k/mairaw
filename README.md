@@ -5,6 +5,8 @@
 MaiRaw turns a camera RAW file into a `.mair` archive and back. The restored file is byte-identical to
 the original (same SHA-256), and every archive is decoded and checked before it is written.
 
+📄 **[Presentation (PDF)](docs/MaiRaw-presentation.pdf)**
+
 > **Status: 0.1 preview.** The `.mair` format is not frozen yet. Version 1.0 will come with a written
 > specification and reference test files. Until then, keep your originals.
 
