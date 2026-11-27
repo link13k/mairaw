@@ -54,8 +54,8 @@ on processItems(theItems)
 	end if
 	-- 2. Plan (the engine computes every source -> destination)
 	set args to ""
-	repeat with it in theItems
-		set args to args & " " & quoted form of (POSIX path of it)
+	repeat with anItem in theItems
+		set args to args & " " & quoted form of (POSIX path of anItem)
 	end repeat
 	set planText to do shell script quoted form of eng & " plan " & destArg & args
 	if planText is "" then
