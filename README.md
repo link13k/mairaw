@@ -5,7 +5,7 @@
 MaiRaw turns a camera RAW file into a `.mair` archive and back. The restored file is byte-identical to
 the original (same SHA-256), and every archive is decoded and checked before it is written.
 
-📄 **[Presentation (PDF)](docs/MaiRaw-presentation.pdf)** · ⬇️ **[Download](https://github.com/link13k/mairaw/releases/latest)**
+📄 **[Presentation (PDF)](docs/MaiRaw-presentation.pdf)**
 
 > **Status: 0.2 preview.** The `.mair` format is not frozen yet: files made with a preview may not open
 > with version 1.0. Version 1.0 will come with a written specification and reference test files.
@@ -28,19 +28,8 @@ MaiRaw's time includes the full verification. Restoring takes about the same tim
 
 ## Download
 
-Get the program for your system from the [latest release](https://github.com/link13k/mairaw/releases/latest):
-
-| System | File |
-|---|---|
-| Windows (64-bit) | `mairaw-windows-x64.exe` |
-| macOS (Apple Silicon) | `mairaw-macos-arm64` |
-| macOS (Intel) | `mairaw-macos-x64` |
-| Linux (x86-64) | `mairaw-linux-x64` |
-| Linux (ARM64) | `mairaw-linux-arm64` |
-
-The programs are not code-signed yet. On Windows, SmartScreen may warn you: click *More info* then
-*Run anyway*. On macOS and Linux, run `chmod +x mairaw-*` first; on macOS also
-`xattr -d com.apple.quarantine mairaw-macos-*`. Checksums are in `SHA256SUMS.txt`.
+Ready-to-use downloads are **temporarily unavailable** while a new Windows interface is being finished.
+In the meantime you can build MaiRaw from source (see *Build* below).
 
 ## Usage
 
