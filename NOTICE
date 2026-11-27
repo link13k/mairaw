@@ -1,0 +1,6 @@
+MaiRaw
+Copyright 2026 The MaiRaw Authors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+It contains no third-party code. The standards it implements (ITU-T T.81 lossless and baseline JPEG,
+TIFF 6.0, FIPS 180-4 SHA-256) are implemented from their published specifications.
