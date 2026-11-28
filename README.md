@@ -5,9 +5,9 @@
 MaiRaw turns a camera RAW file into a `.mair` archive and back. The restored file is byte-identical to
 the original (same SHA-256), and every archive is decoded and checked before it is written.
 
-📄 **[Presentation (PDF)](docs/MaiRaw-presentation.pdf)**
+📄 **[Presentation (PDF)](docs/MaiRaw-presentation.pdf)** · ⬇️ **[Download](https://github.com/link13k/mairaw/releases/latest)**
 
-> **Status: 0.2 preview.** The `.mair` format is not frozen yet: files made with a preview may not open
+> **Status: 0.3 preview.** The `.mair` format is not frozen yet: files made with a preview may not open
 > with version 1.0. Version 1.0 will come with a written specification and reference test files.
 > Until then, keep your originals.
 
@@ -22,27 +22,44 @@ Same Windows PC for every tool; time is the average to compress one file.
 | zstd −19 (multithreaded) | 262.5 MB | −28.6% | 10.7 s |
 | xz −9e (LZMA2) | 226.1 MB | −38.5% | 37.1 s |
 | 7-Zip −mx9 (LZMA2) | 225.4 MB | −38.7% | 18.3 s |
-| **MaiRaw 0.2** | **163.7 MB** | **−55.5%** | **1.2 s** |
+| **MaiRaw 0.3** | **163.7 MB** | **−55.5%** | **1.2 s** |
 
 MaiRaw's time includes the full verification. Restoring takes about the same time.
 
 ## Download
 
-Ready-to-use downloads are **temporarily unavailable** while a new Windows interface is being finished.
-In the meantime you can build MaiRaw from source (see *Build* below).
+Get MaiRaw from the [latest release](https://github.com/link13k/mairaw/releases/latest):
+
+| System | File | Interface |
+|---|---|---|
+| Windows (64-bit) | `MaiRaw-windows-x64.exe` | Window: file list, destination, Start button |
+| macOS (Apple Silicon and Intel) | `MaiRaw-macOS.zip` → `MaiRaw.app` | macOS dialogs, drag and drop onto the icon |
+| Linux (x86-64) | `mairaw-linux-x64` | Command line |
+
+The programs are not code-signed yet, so your system will warn you the first time:
+
+- **Windows**: SmartScreen shows "Windows protected your PC": click *More info*, then *Run anyway*.
+- **macOS**: unzip, open `MaiRaw.app`; if macOS refuses, go to *System Settings › Privacy & Security* and click
+  *Open Anyway*.
+- **Linux**: `chmod +x mairaw-linux-x64`.
+
+Checksums are in `SHA256SUMS.txt`.
 
 ## Usage
 
-**Drag and drop** (Windows): drop files or folders onto `mairaw-windows-x64.exe`.
+**Windows**: double-click `MaiRaw-windows-x64.exe`, add files or a folder (or drag them into the list),
+choose where to save, click **Start**. **macOS**: open `MaiRaw.app`, or drop files and folders onto its icon.
 
-| You drop | You get |
+The naming rules are the same everywhere:
+
+| You add | You get |
 |---|---|
 | `photo.ARW` | `photo.ARW.mair` |
 | `photo.ARW.mair` | `photo.ARW` (identical to the original) |
 | folder `Photos` | folder `Photos_mair` |
 | folder `Photos_mair` | folder `Photos_restored` |
 
-Existing files are never overwritten. The same works from a terminal: `mairaw PATH...`
+If a result already exists, MaiRaw asks before replacing it. From a terminal: `mairaw PATH...`
 
 **Command line**:
 
