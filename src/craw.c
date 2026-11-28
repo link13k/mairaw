@@ -16,6 +16,9 @@
  * binarisation (zero flag, sign, Elias-gamma exponent, first mantissa bit) and the binary range coder of rc.h,
  * with contexts from the local activity and the block's scale. The image is cut into 16 independent bands
  * (fixed number: the stream does not depend on the number of threads), coded in parallel. */
+#if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
+#define _POSIX_C_SOURCE 200809L
+#endif
 #include <stdlib.h>
 #include <string.h>
 #include "plat.h"
