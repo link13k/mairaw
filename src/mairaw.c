@@ -25,6 +25,7 @@
 #include "gpu.h"
 #include "coeur.h"
 #include "lecteur.h"
+#include "craw.h"
 #ifdef _WIN32
 #include <shellapi.h>
 #else
@@ -111,7 +112,8 @@ static void senc_run(void *arg) {
     v4_verif = g_verif;
     v4_trace = g_trace; v4_t0 = g_t0;
     TRACE("capteur : debut %.3f\n", a2_now() - g_t0);
-    J->len = v4_encode(L->canvas, L->plan.W, L->plan.H, L->plan.W, ordre, g_bandes, g_threads, J->out, cap, J->guide);
+    if (L->capteur == CAPT_CRAW) J->len = craw_encode((const uint8_t *)L->canvas, L->plan.W, L->plan.H, J->out, cap, g_threads);
+    else J->len = v4_encode(L->canvas, L->plan.W, L->plan.H, L->plan.W, ordre, g_bandes, g_threads, J->out, cap, J->guide);
     if (g_faute == 1) J->len = -7;           /* essai : auto-verification du coeur en echec */
     TRACE("capteur : fin %.3f\n", a2_now() - g_t0);
 }
@@ -377,7 +379,7 @@ static int pack_lecteur(const uint8_t *d, size_t n, sha_wait *SW, vbuf *o, int s
     }
     /* v7 : apercu de guidage = le plus grand JPEG pose, de meme orientation que le capteur et presque aussi grand ;
      * aligne par recentrage (decalage = (taille capteur - taille apercu) / 2) */
-    if (L.capteur && g_guide) {
+    if (L.capteur && L.capteur != CAPT_CRAW && g_guide) {
         int best = -1;
         int64_t ba = 0;
         int bw = 0, bh = 0;
@@ -550,8 +552,12 @@ static int pack_bytes(const uint8_t *d, size_t n, vbuf *o) {
 }
 
 /* ------------------------------------------------------------------ unpack */
-typedef struct { const uint8_t *in; int64_t n; uint16_t *canvas; int64_t stride; int r; const v4_guide *guide; } sdec_job;
-static void sdec_run(void *arg) { sdec_job *J = arg; J->r = v4_decode(J->in, J->n, J->canvas, J->stride, g_threads, J->guide); }
+typedef struct { const uint8_t *in; int64_t n; uint16_t *canvas; int64_t stride; int r; const v4_guide *guide; int craw, H; } sdec_job;
+static void sdec_run(void *arg) {
+    sdec_job *J = arg;
+    if (J->craw) J->r = craw_decode(J->in, J->n, (uint8_t *)J->canvas, (int)J->stride, J->H, g_threads);
+    else J->r = v4_decode(J->in, J->n, J->canvas, J->stride, g_threads, J->guide);
+}
 
 /* canvas_ok / orig (verification au pack) : capteur deja verifie par le coeur, passes JPEG deja verifiees */
 static int unpack_lecteur(const uint8_t *const *parts, const size_t *plen, int np, uint8_t *out, size_t n, const uint16_t *canvas_ok,
@@ -608,7 +614,7 @@ static int unpack_lecteur(const uint8_t *const *parts, const size_t *plen, int n
             L.canvas_owned = 1;
             if (!L.canvas) r = -2;
             else {
-                SD = (sdec_job){parts[1], (int64_t)plen[1], L.canvas, L.plan.W, 0, NULL};
+                SD = (sdec_job){parts[1], (int64_t)plen[1], L.canvas, L.plan.W, 0, NULL, L.capteur == CAPT_CRAW, L.plan.H};
                 if (!L.g_on) th_ok = a2_start(&th, sdec_run, &SD);    /* avec apercu : apres sa restitution */
             }
         }

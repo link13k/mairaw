@@ -15,7 +15,7 @@ check() { # sample  expected-sha-of-.mair
   echo "ok $1: $(wc -c < "samples/$1") -> $(wc -c < "$W/$1.mair") bytes, identical, same .mair as Windows"
 }
 check a7m3-uncompressed.ARW 58baaf7fc6a40a5681ee413ffb20b4022fa3b5b25afa8d1abc2cacca65f27945
-check a7m4.ARW f62a3fd567953b3f51ad80cdaa2db11a33d209120d5ed96541b823f5bd4e9941
+check a7m4.ARW 636ef0eba55f5f7f2195ac4dafed55c5add48b9fa340220e52e457b7db670657
 # folder mode (what the apps use): samples -> samples_mair -> samples_restored
 rm -rf "$W/f" && mkdir "$W/f" && cp samples/*.ARW "$W/f/"
 $E plan "$W/f"

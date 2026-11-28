@@ -12,7 +12,7 @@ jobs:
       - name: Build universal engine (Apple Silicon + Intel)
         run: |
           clang -O3 -std=c11 -fwrapv -ffp-contract=off -Wall -Wno-unused-function -arch arm64 -arch x86_64 \
-            -o mairaw src/mairaw.c src/arw.c src/coeur.c src/lj4.c src/lj92.c src/jpg.c src/cm.c src/sha256.c src/gpu.c -lm
+            -o mairaw src/mairaw.c src/arw.c src/coeur.c src/lj4.c src/lj92.c src/jpg.c src/cm.c src/sha256.c src/gpu.c src/craw.c -lm
           lipo -info mairaw
       - name: Download CC0 test photos
         run: sh tests/get_samples.sh
@@ -45,7 +45,7 @@ jobs:
       - name: Build
         run: |
           cc -O3 -std=c11 -fwrapv -ffp-contract=off -Wall -Wno-unused-function -march=x86-64 \
-            -o mairaw src/mairaw.c src/arw.c src/coeur.c src/lj4.c src/lj92.c src/jpg.c src/cm.c src/sha256.c src/gpu.c -lpthread -ldl -lm
+            -o mairaw src/mairaw.c src/arw.c src/coeur.c src/lj4.c src/lj92.c src/jpg.c src/cm.c src/sha256.c src/gpu.c src/craw.c -lpthread -ldl -lm
       - name: Download CC0 test photos
         run: sh tests/get_samples.sh
       - name: Round trip

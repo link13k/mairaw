@@ -173,3 +173,32 @@ Un contexte fin non encore vu part de la probabilite du contexte grossier (a pri
   coefficient interieur de la meme frequence ; DC = signe de pt - pl et signes des residus DC voisins ;
 - (v3) mantisses : 2 bits de tete melanges avec un modele indexe par l'echelle (seau de m 7.1, de |p| 7.2, ou
   desaccord ux du DC) : dans une octave [2^(e-1), 2^e), la pente de la densite depend du rapport 2^e / echelle.
+
+## 8. RAW compressé de Sony (compression TIFF 32767)
+
+**Modèle du format.** Une ligne est une suite de blocs de 128 bits (petit-boutiste). Un bloc porte 16 pixels de
+même couleur (une colonne sur deux d'une plage de 32) : max (11 bits), min (11), indice du max (4), indice du
+min (4), puis 14 écarts de 7 bits pour les autres positions, dans l'ordre des indices. Un pixel vaut
+min + (écart << s), où s est le plus petit entier de [0, 4] tel que (max − min) < 128 · 2^s.
+
+**Bijection.** 11 + 11 + 4 + 4 + 14 × 7 = 128 : les champs couvrent exactement le bloc. Coder les champs
+(et non les pixels) reproduit donc chaque octet, quel que soit le contenu, même un bloc « illogique ». Les pixels
+reconstruits ne servent qu'à fabriquer les contextes : une erreur de modèle coûte des bits, jamais l'exactitude.
+
+**Prédiction.** Pour le min et l'étendue r = max − min : prédicteur médian sur les blocs de même couleur à gauche
+(b − 2), au-dessus (ligne − 2) et en haut à gauche. Pour un écart : on prédit le pixel par
+p = (2 · med(g, h, hg) + g + hd) / 4 (g gauche, h haut, hg haut-gauche, hd haut-droite, même couleur), borné à
+[min, max], puis on le ramène à l'échelle des écarts : ê = arrondi((p − min) / 2^s), borné à [0, 127]. On code
+le résidu écart − ê.
+
+**Codage.** Résidu signé binarisé (nul ? signe, exposant d'Elias-gamma en unaire, premier bit de mantisse), chaque
+décision avec une probabilité adaptative (section 4) et le codeur d'intervalle (section 6). Contextes : pour un
+écart, (s, ⌊log2⌋ de l'activité locale |g − hg| + |h − hg| ramenée à l'échelle 2^s) ; pour le min, l'écart
+entre voisins ; pour l'étendue, l'étendue prédite ; indices du max et du min par arbre binaire de 4 bits,
+conditionnés par l'indice du max du bloc de gauche (pour le max) et par le max (pour le min).
+
+**Parallélisme déterministe.** L'image est coupée en 16 bandes indépendantes (nombre fixe : le flux ne dépend pas
+du nombre de fils). Chaque bande est décodée et comparée à l'original avant d'être acceptée.
+
+**Mesures (photos CC0 de raw.pixls.us).** A7 IV −20 %, A7R V −24 %, A6400 −22 %, A7 III −12 % sur le fichier
+entier, environ 0,9 s par fichier.

@@ -14,7 +14,7 @@
 #include "coeur.h"
 
 enum { TROU_CAPTEUR = 0, TROU_LJ92 = 1, TROU_JPEG = 2 };
-enum { CAPT_AUCUN = 0, CAPT_BRUT16 = 1, CAPT_LJ92 = 2 };
+enum { CAPT_AUCUN = 0, CAPT_BRUT16 = 1, CAPT_LJ92 = 2, CAPT_CRAW = 3 };   /* CRAW : Sony "RAW compresse" (octets, craw.c) */
 enum { LECTEUR_TIFF = 1, LECTEUR_JPEG = 2 };
 
 typedef struct {

@@ -196,6 +196,40 @@ static int sensor_lj92(const tscan *S, const tifd *f, a2_layout *L, int nthreads
     return r;
 }
 
+/* Sony "RAW compresse" (compression 32767) : W x H octets en bandes ; le canevas garde les octets tels quels */
+static int sensor_craw(const tscan *S, const tifd *f, a2_layout *L) {
+    int64_t w = g1(S, f, 256), h = g1(S, f, 257);
+    const tentry *eo = find(f, 273), *ec = find(f, 279);
+    if (w <= 0 || h < 64 || (w % 32) || w > 65536 || h > 65536 || !eo || !ec || eo->cnt != ec->cnt) return -1;
+    int64_t *o = vals(S, eo), *c = vals(S, ec);
+    int r = (!o || !c) ? -1 : 0;
+    uint64_t tot = 0;
+    for (uint32_t i = 0; !r && i < eo->cnt; i++) {
+        if ((uint64_t)o[i] + (uint64_t)c[i] > S->n) r = -1;
+        if (i && (uint64_t)o[i] < (uint64_t)o[i - 1] + (uint64_t)c[i - 1]) r = -1;
+        tot += (uint64_t)c[i];
+    }
+    if (!r && tot != (uint64_t)w * h) r = -1;
+    if (!r) {
+        L->canvas = malloc((size_t)w * h + 16);
+        if (!L->canvas) r = -2;
+        else {
+            L->canvas_owned = 1;
+            uint8_t *cv = (uint8_t *)L->canvas;
+            size_t p = 0;
+            for (uint32_t i = 0; i < eo->cnt && !r; i++) {
+                memcpy(cv + p, S->d + o[i], (size_t)c[i]);
+                p += (size_t)c[i];
+                if (c[i] && layout_add(L, (uint64_t)o[i], (uint64_t)c[i], TROU_CAPTEUR, 0)) r = -2;
+            }
+            L->capteur = CAPT_CRAW;
+            L->plan = (a2_plane){(int)w, (int)h, 8, 0, 255};
+        }
+    }
+    free(o); free(c);
+    return r;
+}
+
 int tiff_analyse(const uint8_t *d, size_t n, a2_layout *L, int nthreads) {
     memset(L, 0, sizeof *L);
     L->lecteur = LECTEUR_TIFF;
@@ -222,6 +256,7 @@ int tiff_analyse(const uint8_t *d, size_t n, a2_layout *L, int nthreads) {
             int rr = -1;
             if (comp == 1 && find(f, 273) && find(f, 279)) rr = sensor_brut(S, f, L);
             else if (comp == 7 && find(f, 324) && find(f, 325)) rr = sensor_lj92(S, f, L, nthreads);
+            else if (comp == 32767 && find(f, 273) && find(f, 279)) rr = sensor_craw(S, f, L);
             if (rr == 0) r = 0;
             else {
                 /* capteur illisible : on annule ce qui a ete ajoute */
@@ -241,6 +276,18 @@ int tiff_analyse(const uint8_t *d, size_t n, a2_layout *L, int nthreads) {
 }
 
 int tiff_restaure(uint8_t *out, size_t n, const a2_layout *L, int nthreads) {
+    if (L->capteur == CAPT_CRAW) {
+        size_t np = (size_t)L->plan.W * L->plan.H, p = 0;
+        const uint8_t *cv = (const uint8_t *)L->canvas;
+        for (int i = 0; i < L->ntrous; i++) {
+            const a2_trou *t = &L->trous[i];
+            if (t->kind != TROU_CAPTEUR) continue;
+            if (t->off + t->len > n || p + t->len > np) return -4;
+            memcpy(out + t->off, cv + p, (size_t)t->len);
+            p += (size_t)t->len;
+        }
+        return p == np ? 0 : -4;
+    }
     if (L->capteur == CAPT_BRUT16) {
         size_t np = (size_t)L->plan.W * L->plan.H, p = 0;
         const uint16_t one = 1;
