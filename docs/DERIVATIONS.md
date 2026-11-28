@@ -191,6 +191,17 @@ p = (2 · med(g, h, hg) + g + hd) / 4 (g gauche, h haut, hg haut-gauche, hd haut
 [min, max], puis on le ramène à l'échelle des écarts : ê = arrondi((p − min) / 2^s), borné à [0, 127]. On code
 le résidu écart − ê.
 
+**Prédiction entre couleurs (flux version 2).** Le capteur est une mosaïque de Bayer 2 × 2 (deux verts, un rouge,
+un bleu). La ligne r − 1, déjà décodée, porte les autres couleurs. Deux prédicteurs s'ajoutent à p1 (ci-dessus) :
+p2 = moyenne des deux voisins diagonaux de la ligne r − 1 (de même couleur pour les verts) et p3 = g + (a − ag),
+où a et ag sont les pixels de la ligne r − 1 à la colonne du pixel et deux colonnes à gauche (la variation d'une
+couleur voisine corrige la prédiction horizontale). Pour chacune des 4 positions du motif 2 × 2, on tient une erreur
+absolue moyenne à oubli exponentiel E_k (facteur 31/32) de chaque prédicteur ; la prédiction est la moyenne pondérée
+par w_k = 1 / E_k² (pondération inverse de la variance si l'erreur est laplacienne d'échelle E_k). Le codec n'a pas
+besoin de connaître l'ordre des couleurs du capteur : les poids l'apprennent. Le contexte d'activité ajoute
+min_k E_k. Gain mesuré : −0,6 % à −3,2 % de plus selon le boîtier. Les flux de version 1 (MaiRaw 0.3) restent
+décodés par la méthode d'origine.
+
 **Codage.** Résidu signé binarisé (nul ? signe, exposant d'Elias-gamma en unaire, premier bit de mantisse), chaque
 décision avec une probabilité adaptative (section 4) et le codeur d'intervalle (section 6). Contextes : pour un
 écart, (s, ⌊log2⌋ de l'activité locale |g − hg| + |h − hg| ramenée à l'échelle 2^s) ; pour le min, l'écart
@@ -200,5 +211,5 @@ conditionnés par l'indice du max du bloc de gauche (pour le max) et par le max 
 **Parallélisme déterministe.** L'image est coupée en 16 bandes indépendantes (nombre fixe : le flux ne dépend pas
 du nombre de fils). Chaque bande est décodée et comparée à l'original avant d'être acceptée.
 
-**Mesures (photos CC0 de raw.pixls.us).** A7 IV −20 %, A7R V −24 %, A6400 −22 %, A7 III −12 % sur le fichier
-entier, environ 0,9 s par fichier.
+**Mesures (photos CC0 de raw.pixls.us).** A7 IV −22 %, A7R V −25 %, A6400 −23 %, A7 III −15 % sur le fichier
+entier (version 2), environ 0,9 s par fichier.

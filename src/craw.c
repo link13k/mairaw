@@ -103,12 +103,14 @@ static int code_idx(rcoder *c, aprob *t, int v) {   /* 4 bits, binary tree */
 }
 
 /* codes (enc) or decodes rows [r0, r1) of the image; band = pointer to row r0 */
-static int band_code(rcoder *c, uint8_t *band, int W, int r0, int r1) {
+static int band_code(rcoder *c, uint8_t *band, int W, int r0, int r1, int ver) {
     int B = W / 16;
     cmodel *M = malloc(sizeof *M);
     uint16_t *rv = malloc(sizeof(uint16_t) * 3 * (size_t)W);
     int32_t *fm = malloc(sizeof(int32_t) * 3 * (size_t)B * 3);
     if (!M || !rv || !fm) { free(M); free(rv); free(fm); return -2; }
+    int64_t perr[4][3];
+    memset(perr, 0, sizeof perr);
     {   /* every adaptive probability starts at 1/2 */
         aprob *p = (aprob *)M;
         size_t n = sizeof *M / sizeof(aprob);
@@ -118,7 +120,8 @@ static int band_code(rcoder *c, uint8_t *band, int W, int r0, int r1) {
         int lr = rr - r0;                                  /* rows above the band are not used */
         uint16_t *cur = rv + (size_t)(lr % 3) * W, *up = rv + (size_t)((lr + 1) % 3) * W;
         int32_t *fc = fm + (size_t)(lr % 3) * B * 3, *fu = fm + (size_t)((lr + 1) % 3) * B * 3;
-        int hu = lr >= 2;
+        int hu = lr >= 2, hd = lr >= 1 && ver >= 2;   /* version 1 streams (MaiRaw 0.3): same colour only */
+        uint16_t *u1 = rv + (size_t)((lr + 2) % 3) * W;   /* row r - 1: the other CFA colours */
         uint8_t *row = band + (size_t)lr * W;
         for (int b = 0; b < B; b++) {
             blk k;
@@ -162,18 +165,33 @@ static int band_code(rcoder *c, uint8_t *band, int W, int r0, int r1) {
                 int left = col >= 2 ? cur[col - 2] : (hu ? up[col] : mnv);
                 int u = hu ? up[col] : left, ul = hu && col >= 2 ? up[col - 2] : u;
                 int ur = hu && col + 2 < W ? up[col + 2] : u;
-                int pred = (2 * med3(left, u, ul) + left + ur + 2) >> 2;
+                int p1 = (2 * med3(left, u, ul) + left + ur + 2) >> 2, p2 = p1, p3 = p1;
+                if (hd) {
+                    int dl = col >= 1 ? u1[col - 1] : u1[col + 1], dr = col + 1 < W ? u1[col + 1] : u1[col - 1];
+                    p2 = (dl + dr + 1) >> 1;                               /* diagonal pair (same colour for greens) */
+                    if (col >= 2) { p3 = left + u1[col] - u1[col - 2]; p3 = p3 < 0 ? 0 : p3 > 2047 ? 2047 : p3; }
+                }
+                int64_t *E = perr[((rr & 1) << 1) | (b & 1)];          /* running error per CFA position */
+                int64_t w1 = ((int64_t)1 << 40) / ((E[0] + 64) * (E[0] + 64)), w2 = ((int64_t)1 << 40) / ((E[1] + 64) * (E[1] + 64)),
+                        w3 = ((int64_t)1 << 40) / ((E[2] + 64) * (E[2] + 64)), ws = w1 + w2 + w3;
+                int pred = ver >= 2 ? (int)((w1 * p1 + w2 * p2 + w3 * p3 + ws / 2) / ws) : p1;
                 if (pred < mnv) pred = mnv;
                 if (pred > mxv) pred = mxv;
                 int dh = (pred - mnv + ((1 << sh) >> 1)) >> sh;
                 if (dh > 127) dh = 127;
                 int act = (left > ul ? left - ul : ul - left) + (u > ul ? u - ul : ul - u);
-                int ctx = bucket(act >> sh, 10);
+                int64_t em = E[0] < E[1] ? E[0] : E[1];
+                em = em < E[2] ? em : E[2];
+                int ctx = bucket((act + (ver >= 2 ? (int)(em >> 8) : 0)) >> sh, 10);
                 if (j < 14) {
                     e = code_s(c, &M->d[sh][ctx], c->enc ? k.d[j] - dh : 0);
                     if (!c->enc) k.d[j] = dh + e;
                     int v = mnv + (k.d[j] << sh);
                     cur[col] = (uint16_t)(v > 2047 ? 2047 : v < 0 ? 0 : v);
+                    int vv = cur[col];
+                    E[0] += (p1 > vv ? p1 - vv : vv - p1) * 16 - (E[0] >> 5);
+                    E[1] += (p2 > vv ? p2 - vv : vv - p2) * 16 - (E[1] >> 5);
+                    E[2] += (p3 > vv ? p3 - vv : vv - p3) * 16 - (E[2] >> 5);
                     j++;
                 } else cur[col] = (uint16_t)pred;              /* max and min at the same index: 15 positions */
             }
@@ -195,6 +213,7 @@ typedef struct {
     uint8_t *buf[NB]; int64_t len[NB], cap[NB];
     const uint8_t *in[NB];
     int r[NB];
+    int ver;
 } cjob;
 static int band_r0(int H, int i) { return (int)(((int64_t)H * i / NB) & ~1); }
 
@@ -208,13 +227,13 @@ static void enc_band(void *arg, int i) {
     if (!J->buf[i] || !chk) { free(chk); J->r[i] = -2; return; }
     rcoder c;
     rc_enc_init(&c, J->buf[i], (size_t)J->cap[i]);
-    if (band_code(&c, (uint8_t *)J->src + (size_t)r0 * J->W, J->W, r0, r1) || c.err) { free(chk); J->r[i] = -1; return; }
+    if (band_code(&c, (uint8_t *)J->src + (size_t)r0 * J->W, J->W, r0, r1, 2) || c.err) { free(chk); J->r[i] = -1; return; }
     J->len[i] = (int64_t)rc_enc_flush(&c);
     if (c.err) { free(chk); J->r[i] = -1; return; }
     /* verification: decode the band and compare */
     rcoder d;
     rc_dec_init(&d, J->buf[i], (size_t)J->len[i]);
-    J->r[i] = band_code(&d, chk, J->W, r0, r1) || memcmp(chk, J->src + (size_t)r0 * J->W, bytes) ? -7 : 0;
+    J->r[i] = band_code(&d, chk, J->W, r0, r1, 2) || memcmp(chk, J->src + (size_t)r0 * J->W, bytes) ? -7 : 0;
     free(chk);
 }
 
@@ -229,7 +248,7 @@ int64_t craw_encode(const uint8_t *src, int W, int H, uint8_t *out, int64_t cap,
     for (int i = 0; i < NB && !r; i++) { if (J->r[i]) r = J->r[i]; else pos += J->len[i]; }
     if (!r && pos > cap) r = -1;
     if (!r) {
-        out[0] = 1; out[1] = NB;
+        out[0] = 2; out[1] = NB;
         int64_t p = 2 + 4 * NB;
         for (int i = 0; i < NB; i++) {
             for (int k = 0; k < 4; k++) out[2 + 4 * i + k] = (uint8_t)(J->len[i] >> (8 * k));
@@ -248,15 +267,15 @@ static void dec_band(void *arg, int i) {
     int r0 = band_r0(J->H, i), r1 = i == NB - 1 ? J->H : band_r0(J->H, i + 1);
     rcoder d;
     rc_dec_init(&d, J->in[i], (size_t)J->len[i]);
-    J->r[i] = band_code(&d, J->img + (size_t)r0 * J->W, J->W, r0, r1);
+    J->r[i] = band_code(&d, J->img + (size_t)r0 * J->W, J->W, r0, r1, J->ver);
 }
 
 int craw_decode(const uint8_t *in, int64_t n, uint8_t *dst, int W, int H, int nthreads) {
-    if (W <= 0 || H < 2 * NB || W % 32 || n < 2 + 4 * NB || in[0] != 1 || in[1] != NB) return -3;
+    if (W <= 0 || H < 2 * NB || W % 32 || n < 2 + 4 * NB || (in[0] != 1 && in[0] != 2) || in[1] != NB) return -3;
     rc_tables();
     cjob *J = calloc(1, sizeof *J);
     if (!J) return -2;
-    J->img = dst; J->W = W; J->H = H;
+    J->img = dst; J->W = W; J->H = H; J->ver = in[0];
     int64_t p = 2 + 4 * NB;
     int r = 0;
     for (int i = 0; i < NB; i++) {

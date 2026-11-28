@@ -75,7 +75,7 @@ mairaw unpack-dir DIR OUT
 - **Lossless, verified**: every archive is decoded and compared to the original before it is kept.
   If a check fails, MaiRaw falls back to a safe mode, so no data is lost.
 - **Camera support**: Sony ARW: uncompressed and lossless-compressed (about −55%), and Sony's
-  *compressed RAW* (about −12% to −24%, since the camera has already compressed it). The embedded JPEG
+  *compressed RAW* (about −15% to −25%, since the camera has already compressed it). The embedded JPEG
   previews are recompressed losslessly too. Any other file is accepted in a generic mode.
 - **One program**: 100% C, a single executable, no dependencies.
 - **Every platform**: Windows, Linux and macOS.
